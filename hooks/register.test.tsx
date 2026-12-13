@@ -55,13 +55,18 @@ test('next and prev step through the list and wrap', () => {
   expect(id('b', 1)).toBe('c')
 })
 
-test('the pane lists one button per bookmark', async ($, on) => {
-  on('state.get', () => ({
-    value: {
-      value: [{ requestId: 'abc', note: 'my note', text: 't' }],
-      version: 1,
-    },
+test('the pane renames, deletes and restores a bookmark', async ($, on) => {
+  mock.store(on, { s1: [{ requestId: 'abc', note: 'my note', text: 't', at: 0 }] })
+  on('session.id', () => ({ value: 's1' }))
+  on('clock.now', () => ({ value: 0 }))
+  on('ui.log', () => ({ value: undefined }))
+  on('session.messages', () => ({
+    value: [{ role: 'assistant', text: 't', toolUses: [], uuid: 'abc' }],
   }))
+
+  const list = async () =>
+    (await $.command.run({ command: 'bm', args: 'list' } as never)).text ?? ''
+  await list()
 
   const ui = await $.ui.mount({
     plugin: 'dogear',
@@ -71,14 +76,24 @@ test('the pane lists one button per bookmark', async ($, on) => {
     props: {
       title: 'Bookmarks',
       isFocused: true,
-      bodyColumns: 40,
+      bodyColumns: 60,
       placement: 'dock',
       scroll: { offset: 0, bodyRows: 20 },
       view: {},
     },
   })
 
-  expect(await ui.find({ type: 'Button', text: /my note/ })).toBeDefined()
+  await ui.press({ key: 'edit:abc' })
+  await ui.input({ key: 'note:abc', text: 'renamed' })
+  expect(await list()).toContain('renamed')
+  await ui.press({ key: 'undo' })
+  expect(await list()).toContain('my note')
+  await ui.press({ key: 'edit:abc' })
+  await ui.input({ key: 'note:abc', text: 'renamed' })
+  await ui.press({ key: 'rm:abc' })
+  expect(await list()).toBe('No bookmarks.')
+  await ui.press({ key: 'undo' })
+  expect(await list()).toContain('renamed')
   await ui.unmount()
 })
 

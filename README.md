@@ -56,8 +56,15 @@ it took. A row can only be bookmarked once.
 Bookmarks are numbered in conversation order, so a number can change when you
 add or remove one.
 
-In the pane, click a bookmark, press `Enter` on it, or press its number (1 to 9).
-`Esc` closes the pane while it has focus.
+### Pane
+
+- Jump: click a bookmark, press `Enter` on it, or press its number (1 to 9).
+- Rename: press `✎`, type the note and press `Enter`. An empty note shows the
+  excerpt again.
+- Delete: press `✕`.
+- Undo: **Undo delete** or **Undo rename** (or `u`) reverts the last change
+  made in the pane. Only one level is kept.
+- `Tab` moves between controls and `Esc` closes the pane while it has focus.
 
 ## Keyboard shortcuts
 

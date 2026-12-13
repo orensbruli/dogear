@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Mark } from '../types'
+import type { Mark, Undo } from '../types'
 import { neighbour } from './neighbour'
 import { arrange } from './arrange'
 
@@ -11,6 +11,10 @@ const USAGE = 'Usage: /bm [list] | pane | add [note] | go <n> | rename <n> <note
 // Session state redraws the rows that read it; $.store keeps it across runs.
 const marksAtom = atom({ plugin: 'dogear', key: 'marks' } as const, [] as Mark[])
 
+// The pane row being renamed ('' for none) and the last change made there.
+const editingAtom = atom({ plugin: 'dogear', key: 'editing' } as const, '')
+const undoAtom = atom({ plugin: 'dogear', key: 'undo' } as const, null as Undo | null)
+
 const excerpt = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 60)
 
 const stamp = (at: number) => {
@@ -19,6 +23,14 @@ const stamp = (at: number) => {
   const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`
 
   return `${day} ${two(date.getHours())}:${two(date.getMinutes())}`
+}
+
+// Time alone for today's bookmarks, the date too for older ones.
+const when = (at: number | undefined, now: number) => {
+  if (at === undefined) return ''
+  const [day, time] = stamp(at).split(' ')
+
+  return day === stamp(now).split(' ')[0] ? `${time} ` : `${day} ${time} `
 }
 
 const line = (mark: Mark, index: number) => {
@@ -78,6 +90,7 @@ export const register: Register = on => {
 
         return { text: 'Bookmarks pane closed.' }
       }
+      await update($, editingAtom, () => '')
       await $.ui.open({ id: PANE, title: 'Bookmarks', focus: true, closeOnEscape: true })
 
       return { text: 'Bookmarks pane opened.' }
@@ -170,26 +183,100 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Input } = $.ui.resolve(e)
     const marks = await read($, marksAtom)
+    const editing = await read($, editingAtom)
+    const undo = await read($, undoAtom)
+    const now = await $.clock.now()
+    // Room left once the number, the two actions and the gaps are drawn.
+    const width = Math.max(10, e.props.bodyColumns - 14)
+
+    // Handlers read the store again: the list may have changed since the draw.
+    const change = async (edit: (stored: Mark[]) => Mark[]) => {
+      const session = await $.session.id()
+      const stored = ((await $.store.get(session)) as Mark[] | undefined) ?? []
+      const marks = edit(stored)
+      await $.store.set(session, marks)
+      await update($, marksAtom, () => marks)
+    }
+
+    const jump = async (mark: Mark) => {
+      const moved = await $.ui.scroll({ to: { requestId: mark.requestId }, block: 'start' })
+      if (moved.deny) $.ui.toast(`Not moved: ${moved.deny}`)
+      else cursor = mark.requestId
+    }
+
+    const startEditing = async (mark: Mark) => {
+      await update($, editingAtom, () => mark.requestId)
+      // Best effort: where the ring cannot be moved, a click reaches the field.
+      await $.ui
+        .focus({ requestId: PANE, key: `note:${mark.requestId}` })
+        .catch(error => $.ui.log(`dogear: focus failed: ${error}`, { to: 'debug' }))
+    }
+
+    const rename = async (mark: Mark, note: string) => {
+      if (note.trim() !== mark.note) {
+        await change(stored =>
+          stored.map(m => (m.requestId === mark.requestId ? { ...m, note: note.trim() } : m)),
+        )
+        await update($, undoAtom, () => ({ action: 'rename' as const, mark }))
+      }
+      await update($, editingAtom, () => '')
+    }
+
+    const remove = async (mark: Mark) => {
+      await change(stored => stored.filter(m => m.requestId !== mark.requestId))
+      await update($, undoAtom, () => ({ action: 'delete' as const, mark }))
+    }
+
+    // Puts the bookmark back as it was before the delete or the rename.
+    const restore = async ({ mark }: Undo) => {
+      const found = await $.session.messages({ last: 4096 })
+      await change(stored => {
+        const all = [...stored.filter(m => m.requestId !== mark.requestId), mark]
+
+        return 'deny' in found ? all : arrange(all, found)
+      })
+      await update($, undoAtom, () => null)
+    }
 
     return (
       <Box flexDirection="column">
         {marks.length === 0 && <Text dimColor>No bookmarks.</Text>}
         {marks.map((mark, index) => (
-          <Button
-            key={`${index}:${mark.requestId}`}
-            plain
-            hotkey={index < 9 ? String(index + 1) : undefined}
-            onPress={async () => {
-              const moved = await $.ui.scroll({ to: { requestId: mark.requestId }, block: 'start' })
-              if (moved.deny) $.ui.toast(`Not moved: ${moved.deny}`)
-              else cursor = mark.requestId
-            }}
-          >
-            {mark.note || excerpt(mark.text)}
-          </Button>
+          <Box key={mark.requestId} flexDirection="row" gap={1}>
+            {editing === mark.requestId ? (
+              <Input
+                key={`note:${mark.requestId}`}
+                autoFocus
+                value={mark.note}
+                placeholder={excerpt(mark.text).slice(0, width)}
+                submitLabel="save"
+                onSubmit={note => rename(mark, note)}
+              />
+            ) : (
+              <Button
+                key={`go:${mark.requestId}`}
+                plain
+                hotkey={index < 9 ? String(index + 1) : undefined}
+                onPress={() => jump(mark)}
+              >
+                {`${when(mark.at, now)}${mark.note || excerpt(mark.text)}`.slice(0, width)}
+              </Button>
+            )}
+            <Button key={`edit:${mark.requestId}`} plain onPress={() => startEditing(mark)}>
+              ✎
+            </Button>
+            <Button key={`rm:${mark.requestId}`} plain onPress={() => remove(mark)}>
+              ✕
+            </Button>
+          </Box>
         ))}
+        {undo && (
+          <Button key="undo" plain hotkey="u" onPress={() => restore(undo)}>
+            {`Undo ${undo.action}`}
+          </Button>
+        )}
       </Box>
     )
   })
