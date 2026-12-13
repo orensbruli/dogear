@@ -1,6 +1,11 @@
 {
   "name": "dogear",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Bookmark transcript rows and jump back to them",
+  "author": { "name": "orensbruli", "url": "https://github.com/orensbruli" },
+  "homepage": "https://github.com/orensbruli/dogear",
+  "repository": "https://github.com/orensbruli/dogear",
+  "license": "MIT",
+  "keywords": ["bookmarks", "transcript", "navigation", "mod"],
   "types": "./types/index.d.ts"
 }

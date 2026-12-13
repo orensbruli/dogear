@@ -1,5 +1,6 @@
 {
   "name": "dogear",
-  "owner": { "name": "dogear" },
+  "description": "Marketplace for the dogear plugin",
+  "owner": { "name": "orensbruli" },
   "plugins": [{ "name": "dogear", "source": "./" }]
 }
