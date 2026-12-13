@@ -170,9 +170,9 @@ test('a forked session inherits the marks of the rows it holds', () => {
 })
 
 test('a block row id matches its message uuid, not another block', () => {
-  const uuid = '5a420363-286d-408d-ab57-0a6321400dd8'
-  const first = '5a420363-286d-408d-ab57-000000000000'
-  const second = '5a420363-286d-408d-ab57-000000000001'
+  const uuid = '11111111-2222-3333-4444-555555555555'
+  const first = '11111111-2222-3333-4444-000000000000'
+  const second = '11111111-2222-3333-4444-000000000001'
 
   expect(sameRow(first, uuid)).toBe(true)
   expect(sameRow(first, second)).toBe(false)

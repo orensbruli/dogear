@@ -6,7 +6,7 @@ type Message = {
 }
 
 // A row drawn for one block of a message has the message's uuid with the last
-// group replaced by the block number: 5a420363-286d-408d-ab57-000000000000.
+// group replaced by the block number: 11111111-2222-3333-4444-000000000000.
 const BLOCK = /-0{9}\d{3}$/
 
 export const sameRow = (a: string, b: string): boolean =>
