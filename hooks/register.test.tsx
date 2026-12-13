@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { neighbour } from './neighbour'
+import { rowTarget } from './row'
 
 test('a marked reply is drawn with the flag', async ($, on) => {
   on('state.get', () => ({
@@ -141,4 +142,16 @@ test('add refuses duplicates and numbers follow the conversation', async ($, on)
   expect(await run('add')).toContain('Already bookmarked')
   expect((await run('list')).split('\n')).toHaveLength(2)
   expect(await run('list')).toMatch(/early\n2\. .*late/)
+})
+
+test('up and down move between rows and skip the actions', () => {
+  const ids = ['a', 'b']
+
+  expect(rowTarget(ids, undefined, 'down', false)).toBe('go:a')
+  expect(rowTarget(ids, 'go:a', 'down', false)).toBe('go:b')
+  expect(rowTarget(ids, 'edit:a', 'down', false)).toBe('go:b')
+  expect(rowTarget(ids, 'rm:b', 'up', false)).toBe('go:a')
+  expect(rowTarget(ids, 'go:b', 'down', false)).toBeUndefined()
+  expect(rowTarget(ids, 'go:b', 'down', true)).toBe('undo')
+  expect(rowTarget(ids, 'undo', 'up', true)).toBe('go:b')
 })

@@ -64,7 +64,8 @@ add or remove one.
 - Delete: press `✕`.
 - Undo: **Undo delete** or **Undo rename** (or `u`) reverts the last change
   made in the pane. Only one level is kept.
-- `Tab` moves between controls and `Esc` closes the pane while it has focus.
+- `↑` and `↓` move from row to row. `Tab` also reaches `✎` and `✕`.
+- `Esc` closes the pane while it has focus.
 
 ## Keyboard shortcuts
 
@@ -112,6 +113,7 @@ claude plugin test .              # run the tests
 | `hooks/register.tsx` | Commands, `⚑` marker and pane |
 | `hooks/arrange.ts` | Ordering and de-duplication |
 | `hooks/neighbour.ts` | Previous and next navigation |
+| `hooks/row.ts` | `↑` and `↓` in the pane |
 | `hooks/register.test.tsx` | Tests |
 | `types/index.d.ts` | Shape of the stored bookmarks |
 

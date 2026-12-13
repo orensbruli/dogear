@@ -4,6 +4,7 @@ import type { Register } from 'claude-code'
 import type { Mark, Undo } from '../types'
 import { neighbour } from './neighbour'
 import { arrange } from './arrange'
+import { rowTarget } from './row'
 
 const PANE = 'dogear'
 const USAGE = 'Usage: /bm [list] | pane | add [note] | go <n> | rename <n> <note> | rm <n>'
@@ -44,6 +45,8 @@ const line = (mark: Mark, index: number) => {
 export const register: Register = on => {
   // The bookmark last marked or jumped to: where next and prev start from.
   let cursor: string | undefined
+  // The key of the pane element holding the focus ring.
+  let focused: string | undefined
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -91,6 +94,7 @@ export const register: Register = on => {
         return { text: 'Bookmarks pane closed.' }
       }
       await update($, editingAtom, () => '')
+      focused = undefined
       await $.ui.open({ id: PANE, title: 'Bookmarks', focus: true, closeOnEscape: true })
 
       return { text: 'Bookmarks pane opened.' }
@@ -180,6 +184,33 @@ export const register: Register = on => {
         {await next(e)}
       </Box>
     )
+  })
+
+  on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    focused = e.element
+
+    return next(e)
+  })
+
+  // Up and Down move between rows; Tab still reaches ✎ and ✕.
+  on('ui.key', { component: 'Pane', requestId: PANE, key: ['up', 'down'] }, async ($, e, next) => {
+    const isTyping = focused?.startsWith('note:')
+    if (isTyping || e.ctrl || e.shift || e.meta) return next(e)
+    const marks = await read($, marksAtom)
+    const target = rowTarget(
+      marks.map(m => m.requestId),
+      focused,
+      e.key === 'up' ? 'up' : 'down',
+      (await read($, undoAtom)) !== null,
+    )
+    if (target) {
+      focused = target
+      await $.ui
+        .focus({ requestId: PANE, key: target })
+        .catch(error => $.ui.log(`dogear: focus failed: ${error}`, { to: 'debug' }))
+    }
+
+    return {}
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
