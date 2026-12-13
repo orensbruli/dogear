@@ -27,9 +27,6 @@ Inside a Claude Code session:
 /reload-plugins
 ```
 
-The repository is private, so git on your machine must already have access to
-it (an SSH key, or `gh auth login` followed by `gh auth setup-git`).
-
 To update, run this in your shell and then restart Claude Code:
 
 ```
