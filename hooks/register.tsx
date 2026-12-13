@@ -3,6 +3,7 @@ import type { Register } from 'claude-code'
 
 import type { Mark } from '../types'
 import { neighbour } from './neighbour'
+import { arrange } from './arrange'
 
 const PANE = 'dogear'
 const USAGE = 'Usage: /bm [list] | pane | add [note] | go <n> | rename <n> <note> | rm <n>'
@@ -53,7 +54,13 @@ export const register: Register = on => {
     // `/bm-add note` reads as `/bm add note`.
     const [verb = '', ...rest] = e.command === 'bm' ? words : [e.command.slice(3), ...words]
     const session = await $.session.id()
-    const marks = ((await $.store.get(session)) as Mark[] | undefined) ?? []
+    let marks = ((await $.store.get(session)) as Mark[] | undefined) ?? []
+    // The numbers shown always follow the conversation; this also tidies up
+    // lists saved by earlier versions.
+    if (marks.length > 1) {
+      const found = await $.session.messages({ last: 4096 })
+      if (!('deny' in found)) marks = arrange(marks, found)
+    }
     await update($, marksAtom, () => marks)
 
     const save = async () => {
@@ -86,6 +93,9 @@ export const register: Register = on => {
         : found.findLast(m => m.role === 'assistant' && m.text !== '')
       const requestId = selected ?? message?.uuid
       if (!requestId) return { text: 'No row to mark.' }
+      const existing = marks.findIndex(m => m.requestId === requestId)
+      const duplicate = marks[existing]
+      if (duplicate) return { text: `Already bookmarked: ${line(duplicate, existing)}` }
       const mark = {
         requestId,
         note: rest.join(' '),
@@ -93,12 +103,12 @@ export const register: Register = on => {
         text: (selected ? selection.text : message?.text)?.slice(0, 80) || '(tool row)',
         at: await $.clock.now(),
       }
-      marks.push(mark)
+      marks = arrange([...marks, mark], found)
       cursor = requestId
       await save()
 
       return {
-        text: `Marked (${selected ? 'selection' : 'last reply'}) ${line(mark, marks.length - 1)}`,
+        text: `Marked (${selected ? 'selection' : 'last reply'}) ${line(mark, marks.indexOf(mark))}`,
       }
     }
 
@@ -106,15 +116,7 @@ export const register: Register = on => {
 
     if (verb === 'next' || verb === 'prev') {
       if (marks.length === 0) return { text: 'No bookmarks.' }
-      const found = await $.session.messages({ last: 4096 })
-      if ('deny' in found) return { text: `Cannot read: ${found.deny}` }
-      // Conversation order, not the order in which they were marked.
-      const position = ({ requestId }: Mark) =>
-        found.findIndex(
-          m => m.uuid === requestId || m.toolUses.some(t => t.tool_use_id === requestId),
-        )
-      const ordered = [...marks].sort((a, b) => position(a) - position(b))
-      const target = neighbour(ordered, cursor, verb === 'next' ? 1 : -1)
+      const target = neighbour(marks, cursor, verb === 'next' ? 1 : -1)
       index = marks.findIndex(m => m.requestId === target?.requestId)
     }
 

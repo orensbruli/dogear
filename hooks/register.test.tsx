@@ -106,3 +106,24 @@ test('bm-pane opens the pane, then closes it', async ($, on) => {
   expect(await run()).toBe('Bookmarks pane opened.')
   expect(await run()).toBe('Bookmarks pane closed.')
 })
+
+test('add refuses duplicates and numbers follow the conversation', async ($, on) => {
+  let selected = 'late'
+  mock.store(on)
+  on('session.id', () => ({ value: 's1' }))
+  on('clock.now', () => ({ value: 0 }))
+  on('ui.selection', () => ({ value: { text: selected, requestId: selected } }))
+  on('session.messages', () => ({
+    value: ['early', 'late'].map(uuid => ({ role: 'assistant', text: uuid, toolUses: [], uuid })),
+  }))
+
+  const run = async (args: string) =>
+    (await $.command.run({ command: 'bm', args } as never)).text ?? ''
+
+  expect(await run('add')).toContain('1. ')
+  selected = 'early'
+  expect(await run('add')).toMatch(/ 1\. .*early/)
+  expect(await run('add')).toContain('Already bookmarked')
+  expect((await run('list')).split('\n')).toHaveLength(2)
+  expect(await run('list')).toMatch(/early\n2\. .*late/)
+})

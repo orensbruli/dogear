@@ -44,14 +44,17 @@ claude plugin update dogear@dogear
 | `/bm pane` or `/bm-pane` | Open or close the bookmarks pane |
 | `/bm add [note]` or `/bm-add [note]` | Bookmark the selection, or the last reply |
 | `/bm go <n>` | Jump to bookmark `n` |
-| `/bm-prev`, `/bm-next` | Jump to the previous or next bookmark in conversation order, wrapping around |
+| `/bm-prev`, `/bm-next` | Jump to the previous or next bookmark, wrapping around |
 | `/bm rename <n> <note>` | Change the note of a bookmark |
 | `/bm rm <n>` | Remove a bookmark |
 
 To bookmark a specific row, select some of its text with the mouse and run
 `/bm add`. The selected text becomes the excerpt shown in the list. The command
 answers `Marked (selection)` or `Marked (last reply)`, so you can tell which row
-it took.
+it took. A row can only be bookmarked once.
+
+Bookmarks are numbered in conversation order, so a number can change when you
+add or remove one.
 
 In the pane, click a bookmark, press `Enter` on it, or press its number (1 to 9).
 `Esc` closes the pane while it has focus.
@@ -100,6 +103,7 @@ claude plugin test .              # run the tests
 | Path | Contents |
 | --- | --- |
 | `hooks/register.tsx` | Commands, `⚑` marker and pane |
+| `hooks/arrange.ts` | Ordering and de-duplication |
 | `hooks/neighbour.ts` | Previous and next navigation |
 | `hooks/register.test.tsx` | Tests |
 | `types/index.d.ts` | Shape of the stored bookmarks |
