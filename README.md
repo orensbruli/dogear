@@ -10,7 +10,8 @@ to it without scrolling through the whole conversation.
 - Bookmark the row you selected with the mouse, or the last reply.
 - Jump to a bookmark by number, step to the previous or next one, or pick it in a side pane.
 - A yellow `⚑ bookmark` line above every marked row.
-- Bookmarks are saved per session and survive `claude --resume`.
+- Bookmarks are saved per session and survive `claude --resume`. A forked or
+  backgrounded session inherits the bookmarks of the messages it keeps.
 
 ## Requirements
 
@@ -114,6 +115,7 @@ claude plugin test .              # run the tests
 | `hooks/arrange.ts` | Ordering and de-duplication |
 | `hooks/neighbour.ts` | Previous and next navigation |
 | `hooks/row.ts` | `↑` and `↓` in the pane |
+| `hooks/inherit.ts` | Bookmarks of forked sessions |
 | `hooks/register.test.tsx` | Tests |
 | `types/index.d.ts` | Shape of the stored bookmarks |
 

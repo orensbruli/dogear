@@ -1,10 +1,11 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { Mark, Undo } from '../types'
 import { neighbour } from './neighbour'
-import { arrange } from './arrange'
+import { arrange, sameRow } from './arrange'
 import { rowTarget } from './row'
+import { inherit } from './inherit'
 
 const PANE = 'dogear'
 const USAGE = 'Usage: /bm [list] | pane | add [note] | go <n> | rename <n> <note> | rm <n>'
@@ -42,6 +43,25 @@ const line = (mark: Mark, index: number) => {
   return `${index + 1}. ${when}${label}`
 }
 
+// A session that was forked (sent to the background, /branch) keeps the message
+// uuids under a new session id, so its marks are found by the rows it holds.
+const load = async ($: EngineInterface): Promise<Mark[]> => {
+  const session = await $.session.id()
+  const own = (await $.store.get(session)) as Mark[] | undefined
+  // An empty list is the person's own: nothing to inherit over it.
+  if (own !== undefined) return own
+
+  const lists: Mark[][] = []
+  for (const key of await $.store.keys()) lists.push((await $.store.get(key)) as Mark[])
+  if (lists.every(list => list.length === 0)) return []
+  const found = await $.session.messages({ last: 4096 })
+  if ('deny' in found) return []
+  const marks = inherit(lists, found)
+  if (marks.length > 0) await $.store.set(session, marks)
+
+  return marks
+}
+
 export const register: Register = on => {
   // The bookmark last marked or jumped to: where next and prev start from.
   let cursor: string | undefined
@@ -58,8 +78,8 @@ export const register: Register = on => {
     await $.command.register({ name: 'bm-next', description: 'Jump to the next bookmark' })
     await $.command.register({ name: 'bm-prev', description: 'Jump to the previous bookmark' })
     await $.command.register({ name: 'bm-pane', description: 'Open or close the bookmarks pane' })
-    const saved = (await $.store.get(await $.session.id())) as Mark[] | undefined
-    await update($, marksAtom, () => saved ?? [])
+    const saved = await load($)
+    await update($, marksAtom, () => saved)
 
     return next(e)
   })
@@ -69,7 +89,7 @@ export const register: Register = on => {
     // `/bm-add note` reads as `/bm add note`.
     const [verb = '', ...rest] = e.command === 'bm' ? words : [e.command.slice(3), ...words]
     const session = await $.session.id()
-    let marks = ((await $.store.get(session)) as Mark[] | undefined) ?? []
+    let marks = await load($)
     // The numbers shown always follow the conversation; this also tidies up
     // lists saved by earlier versions.
     if (marks.length > 1) {
@@ -106,11 +126,11 @@ export const register: Register = on => {
       const found = await $.session.messages({ last: 4096 })
       if ('deny' in found) return { text: `Cannot read: ${found.deny}` }
       const message = selected
-        ? found.find(m => m.uuid === selected)
+        ? found.find(m => sameRow(selected, m.uuid ?? ''))
         : found.findLast(m => m.role === 'assistant' && m.text !== '')
       const requestId = selected ?? message?.uuid
       if (!requestId) return { text: 'No row to mark.' }
-      const existing = marks.findIndex(m => m.requestId === requestId)
+      const existing = marks.findIndex(m => sameRow(m.requestId, requestId))
       const duplicate = marks[existing]
       if (duplicate) return { text: `Already bookmarked: ${line(duplicate, existing)}` }
       const mark = {
@@ -175,7 +195,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: ['UserMessage', 'AssistantMessage', 'ToolUse'] }, async ($, e, next) => {
     const marks = await read($, marksAtom)
-    if (!marks.some(m => m.requestId === e.requestId)) return next(e)
+    if (!marks.some(m => sameRow(m.requestId, e.requestId))) return next(e)
     const { Box, Text } = $.ui.resolve(e)
 
     return (

@@ -2,6 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { neighbour } from './neighbour'
 import { rowTarget } from './row'
+import { inherit } from './inherit'
+import { sameRow } from './arrange'
 
 test('a marked reply is drawn with the flag', async ($, on) => {
   on('state.get', () => ({
@@ -154,4 +156,25 @@ test('up and down move between rows and skip the actions', () => {
   expect(rowTarget(ids, 'go:b', 'down', false)).toBeUndefined()
   expect(rowTarget(ids, 'go:b', 'down', true)).toBe('undo')
   expect(rowTarget(ids, 'undo', 'up', true)).toBe('go:b')
+})
+
+test('a forked session inherits the marks of the rows it holds', () => {
+  const mark = (requestId: string, note: string, at: number) => ({ requestId, note, text: '', at })
+  const messages = ['a', 'b'].map(uuid => ({ uuid, toolUses: [] }))
+  const found = inherit(
+    [[mark('b', 'old', 1)], [mark('b', 'new', 2), mark('a', '', 2)], [mark('z', 'other', 3)]],
+    messages,
+  )
+
+  expect(found.map(m => `${m.requestId}:${m.note}`).join()).toBe('a:,b:new')
+})
+
+test('a block row id matches its message uuid, not another block', () => {
+  const uuid = '5a420363-286d-408d-ab57-0a6321400dd8'
+  const first = '5a420363-286d-408d-ab57-000000000000'
+  const second = '5a420363-286d-408d-ab57-000000000001'
+
+  expect(sameRow(first, uuid)).toBe(true)
+  expect(sameRow(first, second)).toBe(false)
+  expect(inherit([[{ requestId: first, note: '', text: '' }]], [{ uuid, toolUses: [] }])).toHaveLength(1)
 })
