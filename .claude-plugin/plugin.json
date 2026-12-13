@@ -1,0 +1,6 @@
+{
+  "name": "dogear",
+  "version": "0.4.1",
+  "description": "Bookmark transcript rows and jump back to them",
+  "types": "./types/index.d.ts"
+}

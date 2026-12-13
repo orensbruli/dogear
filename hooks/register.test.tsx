@@ -1,0 +1,108 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+import { neighbour } from './neighbour'
+
+test('a marked reply is drawn with the flag', async ($, on) => {
+  on('state.get', () => ({
+    value: {
+      value: [{ requestId: 'abc', note: 'n', text: 't' }],
+      version: 1,
+    },
+  }))
+
+  const ui = await $.ui.mount({
+    plugin: 'dogear',
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'abc',
+    props: { text: 'hello', isFirstOfReply: true },
+  })
+
+  expect(await ui.find({ type: 'Text', text: /bookmark/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('add, list, rename and rm keep the stored marks', async ($, on) => {
+  mock.store(on)
+  on('session.id', () => ({ value: 's1' }))
+  on('clock.now', () => ({ value: 0 }))
+  on('ui.selection', () => ({ value: undefined }))
+  on('session.messages', () => ({
+    value: [{ role: 'assistant', text: 'the\nreply', toolUses: [], uuid: 'abc' }],
+  }))
+
+  const run = async (args: string) =>
+    (await $.command.run({ command: 'bm', args } as never)).text ?? ''
+
+  expect(await run('add first')).toContain('first: the reply')
+  expect(await run('list')).toMatch(/^1\. \[\d{4}-\d\d-\d\d \d\d:\d\d\] first/)
+  expect(await run('rename 1 second one')).toContain('second one: the reply')
+  expect(await run('rename 1')).toContain('Usage')
+  expect(await run('rm 2')).toBe('No such bookmark.')
+  expect(await run('rm 1')).toBe('Removed #1')
+  expect(await run('list')).toBe('No bookmarks.')
+})
+
+test('next and prev step through the list and wrap', () => {
+  const list = [{ requestId: 'a' }, { requestId: 'b' }, { requestId: 'c' }]
+  const id = (cursor: string | undefined, step: 1 | -1) =>
+    neighbour(list, cursor, step)?.requestId
+
+  expect(id(undefined, 1)).toBe('a')
+  expect(id(undefined, -1)).toBe('c')
+  expect(id('c', 1)).toBe('a')
+  expect(id('a', -1)).toBe('c')
+  expect(id('b', 1)).toBe('c')
+})
+
+test('the pane lists one button per bookmark', async ($, on) => {
+  on('state.get', () => ({
+    value: {
+      value: [{ requestId: 'abc', note: 'my note', text: 't' }],
+      version: 1,
+    },
+  }))
+
+  const ui = await $.ui.mount({
+    plugin: 'dogear',
+    surface: 'terminal',
+    component: 'Pane',
+    requestId: 'dogear',
+    props: {
+      title: 'Bookmarks',
+      isFocused: true,
+      bodyColumns: 40,
+      placement: 'dock',
+      scroll: { offset: 0, bodyRows: 20 },
+      view: {},
+    },
+  })
+
+  expect(await ui.find({ type: 'Button', text: /my note/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('bm-pane opens the pane, then closes it', async ($, on) => {
+  const open: string[] = []
+  mock.store(on)
+  on('session.id', () => ({ value: 's1' }))
+  on('ui.panes', () => ({
+    value: open.map(id => ({ id, title: id, isShown: true })) as never,
+  }))
+  on('ui.open', () => {
+    open.push('dogear')
+
+    return { value: { isPlaced: true } }
+  })
+  on('ui.close', () => {
+    open.pop()
+
+    return { value: undefined }
+  })
+
+  const run = async () =>
+    (await $.command.run({ command: 'bm-pane', args: '' } as never)).text
+
+  expect(await run()).toBe('Bookmarks pane opened.')
+  expect(await run()).toBe('Bookmarks pane closed.')
+})
