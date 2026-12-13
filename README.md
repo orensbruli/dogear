@@ -64,7 +64,8 @@ add or remove one.
   excerpt again.
 - Delete: press `✕`.
 - Undo: **Undo delete** or **Undo rename** (or `u`) reverts the last change
-  made in the pane. Only one level is kept.
+  made in the pane. Only one level is kept, until the pane is reopened or a
+  command changes the list.
 - `↑` and `↓` move from row to row. `Tab` also reaches `✎` and `✕`.
 - `Esc` closes the pane while it has focus.
 

@@ -178,3 +178,18 @@ test('a block row id matches its message uuid, not another block', () => {
   expect(sameRow(first, second)).toBe(false)
   expect(inherit([[{ requestId: first, note: '', text: '' }]], [{ uuid, toolUses: [] }])).toHaveLength(1)
 })
+
+test('add refuses a row the transcript does not hold', async ($, on) => {
+  mock.store(on)
+  on('session.id', () => ({ value: 's1' }))
+  on('ui.selection', () => ({ value: { text: '/bm', requestId: 'placeholder' } }))
+  on('session.messages', () => ({
+    value: [{ role: 'assistant', text: 't', toolUses: [], uuid: 'abc' }],
+  }))
+
+  const run = async (args: string) =>
+    (await $.command.run({ command: 'bm', args } as never)).text
+
+  expect(await run('add')).toBe('That row cannot be bookmarked.')
+  expect(await run('list')).toBe('No bookmarks.')
+})

@@ -62,6 +62,16 @@ const load = async ($: EngineInterface): Promise<Mark[]> => {
   return marks
 }
 
+// Whether the pane's focus ring moved. A refusal is answered, not thrown.
+const moveFocus = async ($: EngineInterface, key: string): Promise<boolean> => {
+  const { deny } = await $.ui
+    .focus({ requestId: PANE, key })
+    .catch((error: unknown) => ({ deny: String(error) }))
+  if (deny) $.ui.log(`dogear: focus refused: ${deny}`, { to: 'debug' })
+
+  return !deny
+}
+
 export const register: Register = on => {
   // The bookmark last marked or jumped to: where next and prev start from.
   let cursor: string | undefined
@@ -101,6 +111,7 @@ export const register: Register = on => {
     const save = async () => {
       await $.store.set(session, marks)
       await update($, marksAtom, () => [...marks])
+      await update($, undoAtom, () => null)
     }
 
     if (verb === '' || verb === 'list') {
@@ -114,6 +125,7 @@ export const register: Register = on => {
         return { text: 'Bookmarks pane closed.' }
       }
       await update($, editingAtom, () => '')
+      await update($, undoAtom, () => null)
       focused = undefined
       await $.ui.open({ id: PANE, title: 'Bookmarks', focus: true, closeOnEscape: true })
 
@@ -126,8 +138,12 @@ export const register: Register = on => {
       const found = await $.session.messages({ last: 4096 })
       if ('deny' in found) return { text: `Cannot read: ${found.deny}` }
       const message = selected
-        ? found.find(m => sameRow(selected, m.uuid ?? ''))
+        ? found.find(
+            m => sameRow(selected, m.uuid ?? '') || m.toolUses.some(t => t.tool_use_id === selected),
+          )
         : found.findLast(m => m.role === 'assistant' && m.text !== '')
+      // Notices, command output and just-typed prompts have no stored message.
+      if (selected && !message) return { text: 'That row cannot be bookmarked.' }
       const requestId = selected ?? message?.uuid
       if (!requestId) return { text: 'No row to mark.' }
       const existing = marks.findIndex(m => sameRow(m.requestId, requestId))
@@ -224,10 +240,9 @@ export const register: Register = on => {
       (await read($, undoAtom)) !== null,
     )
     if (target) {
+      // Where the ring cannot be moved, the key keeps its usual effect.
+      if (!(await moveFocus($, target))) return next(e)
       focused = target
-      await $.ui
-        .focus({ requestId: PANE, key: target })
-        .catch(error => $.ui.log(`dogear: focus failed: ${error}`, { to: 'debug' }))
     }
 
     return {}
@@ -260,9 +275,7 @@ export const register: Register = on => {
     const startEditing = async (mark: Mark) => {
       await update($, editingAtom, () => mark.requestId)
       // Best effort: where the ring cannot be moved, a click reaches the field.
-      await $.ui
-        .focus({ requestId: PANE, key: `note:${mark.requestId}` })
-        .catch(error => $.ui.log(`dogear: focus failed: ${error}`, { to: 'debug' }))
+      await moveFocus($, `note:${mark.requestId}`)
     }
 
     const rename = async (mark: Mark, note: string) => {
